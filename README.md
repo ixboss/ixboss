@@ -92,6 +92,20 @@
 > <sub>Portable TypeScript/Node.js runtime for running AI coding CLIs from a USB drive or desktop host without local installation, paired with an encrypted local-network bridge to an Android companion.</sub>
 >
 > <sub>`TypeScript` · `Node.js` · `Android / Kotlin` — [Case Study ↗](https://ixboss.vercel.app/?project=universal-harness) · [GitHub Repo ↗](https://github.com/ixboss/universal-harness) · **Status:** Active</sub>
+
+<p align="center">
+  <a href="https://ixboss.vercel.app/?project=quotavane">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/projects/quotavane.svg">
+      <source media="(prefers-color-scheme: light)" srcset="assets/projects/quotavane-light.svg">
+      <img src="assets/projects/quotavane.svg" alt="05 quotavane — Zero-dependency, read-only, anti-ban multi-provider AI quota companion for CLIProxyAPI v8, OpenRouter, DeepSeek — OpenCode 2 /quota plugin, CLI, and OLED Mini-PWA." width="760">
+    </picture>
+  </a>
+</p>
+
+> <sub>Zero-dependency, read-only, anti-ban multi-provider AI quota companion for CLIProxyAPI v8, OpenRouter, DeepSeek — OpenCode 2 /quota plugin, CLI, and OLED Mini-PWA.</sub>
+>
+> <sub>`TypeScript` — [Case Study ↗](https://ixboss.vercel.app/?project=quotavane) · [GitHub Repo ↗](https://github.com/ixboss/quotavane) · **Status:** Active</sub>
 <!-- AUTO:PROJECTS:END -->
 
 <p align="center">

@@ -20,6 +20,8 @@ import {
   renderBuildingNowSvg,
   renderStackSvg,
   renderEsportsSvg,
+  renderSkylineSvg,
+  resolveWeeklyActivity,
   renderPortfolioBadgeSvg,
   renderLinkedinBadgeSvg,
   renderProjectCardSvg,
@@ -605,5 +607,50 @@ describe('live profile audit fixes — hero specular sweep, Arabic vector path, 
     assert.match(readme, /assets\/badges\/linkedin\.svg/);
     assert.doesNotMatch(readme, /assets\/badges\/github\.svg/);
     assert.doesNotMatch(readme, /GitHub @ixboss/);
+  });
+});
+
+describe('Wave 3 — Neon Skyline SVG & Holographic Collector Card upgrade', () => {
+  it('renders 26 isometric skyline towers in dark & light themes with live GraphQL totals and 0 forbidden terms', () => {
+    const weekly = resolveWeeklyActivity({
+      weeklyContributions: {
+        live: true,
+        totalContributions: 1248,
+        weeks: Array.from({ length: 26 }, (_, i) => ({ date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, count: i * 2 + 1 })),
+      },
+    });
+    assert.equal(weekly.live, true);
+    assert.equal(weekly.total, 1248);
+    assert.equal(weekly.weeks.length, 26);
+
+    for (const theme of ['dark', 'light']) {
+      const svg = renderSkylineSvg({ theme, weeklyActivity: weekly });
+      assert.match(svg, /^<svg /);
+      assert.match(svg, /<\/svg>$/);
+      assert.match(svg, /NEON SKYLINE/);
+      assert.match(svg, /1,248 CONTRIBUTIONS/);
+      assert.equal((svg.match(/<polygon /g) || []).length, 26 * 3);
+      assert.doesNotMatch(svg, /forkill|itzcrih|nour glam|zerodrop/i);
+    }
+  });
+
+  it('falls back cleanly when offline or without GraphQL token', () => {
+    const fallback = resolveWeeklyActivity({ live: false, repos: [] });
+    assert.equal(fallback.live, false);
+    assert.equal(fallback.weeks.length, 26);
+    const svg = renderSkylineSvg({ theme: 'dark', weeklyActivity: fallback });
+    assert.match(svg, /26-WEEK CADENCE/);
+    assert.equal((svg.match(/<polygon /g) || []).length, 26 * 3);
+  });
+
+  it('upgrades esports card to Holographic Collector Card with 3.2s specular sweep and 0 forbidden terms', () => {
+    for (const theme of ['dark', 'light']) {
+      const svg = renderEsportsSvg({ theme });
+      assert.match(svg, /espHoloSheen/);
+      assert.match(svg, /dur="3\.2s"/);
+      assert.match(svg, /HOLO \/\/ 01/);
+      assert.match(svg, /PMNC Egypt 2026 Spring/);
+      assert.doesNotMatch(svg, /forkill|itzcrih|nour glam|zerodrop|BEYOND CODE/i);
+    }
   });
 });

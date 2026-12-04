@@ -155,12 +155,14 @@
   </picture>
 </p>
 
-## Activity
+## `[ 04 — CONTRIBUTION SKYLINE ]`
 
+<!-- AUTO:ACTIVITY:START -->
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/snake/snake-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/snake/snake-light.svg">
-    <img src="assets/snake/snake-dark.svg" alt="Contribution snake" width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/skyline.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/skyline-light.svg">
+    <img src="assets/skyline.svg" alt="Contribution Skyline — 26-week isometric activity city" width="760">
   </picture>
 </p>
+<!-- AUTO:ACTIVITY:END -->

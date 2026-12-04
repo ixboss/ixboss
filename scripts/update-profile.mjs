@@ -45,15 +45,20 @@ function sanitizeId(value) {
 
 async function fetchJsonWithTimeout(
   url,
-  { fetchImpl = globalThis.fetch, headers = {}, timeoutMs = FETCH_TIMEOUT_MS } = {}
+  { fetchImpl = globalThis.fetch, headers = {}, method = 'GET', body, timeoutMs = FETCH_TIMEOUT_MS } = {}
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(url, {
+    const reqInit = {
+      method,
       headers,
       signal: controller.signal,
-    });
+    };
+    if (body !== undefined) {
+      reqInit.body = body;
+    }
+    const response = await fetchImpl(url, reqInit);
     return response;
   } finally {
     clearTimeout(timer);
@@ -161,11 +166,65 @@ export async function fetchGitHubData({
     }
 
     const [user, repos] = await Promise.all([userRes.json(), reposRes.json()]);
+    let weeklyContributions = null;
+    if (token) {
+      try {
+        const gqlRes = await fetchJsonWithTimeout('https://api.github.com/graphql', {
+          fetchImpl,
+          timeoutMs,
+          headers: {
+            ...headers,
+            'Content-Type': 'application/json',
+          },
+          method: 'POST',
+          body: JSON.stringify({
+            query: `query($login: String!) {
+              user(login: $login) {
+                contributionsCollection {
+                  contributionCalendar {
+                    totalContributions
+                    weeks {
+                      contributionDays {
+                        contributionCount
+                        date
+                      }
+                    }
+                  }
+                }
+              }
+            }`,
+            variables: { login: username },
+          }),
+        });
+        if (gqlRes?.ok) {
+          const gqlJson = await gqlRes.json();
+          const cal = gqlJson?.data?.user?.contributionsCollection?.contributionCalendar;
+          if (cal && Array.isArray(cal.weeks) && cal.weeks.length > 0) {
+            const recentWeeks = cal.weeks.slice(-26).map((w) => {
+              const days = Array.isArray(w?.contributionDays) ? w.contributionDays : [];
+              const total = days.reduce((sum, d) => sum + (Number(d?.contributionCount) || 0), 0);
+              return {
+                date: days[0]?.date || '',
+                count: total,
+              };
+            });
+            weeklyContributions = {
+              live: true,
+              totalContributions: Number(cal.totalContributions) || recentWeeks.reduce((s, w) => s + w.count, 0),
+              weeks: recentWeeks,
+            };
+          }
+        }
+      } catch {
+        // Non-fatal: fall back to deterministic repo-activity skyline
+      }
+    }
     return {
       live: true,
       rateLimited: false,
       user: user && typeof user === 'object' ? user : null,
       repos: Array.isArray(repos) ? repos : [],
+      weeklyContributions,
       error: null,
     };
   } catch (err) {
@@ -732,43 +791,70 @@ export function renderEsportsSvg({ theme = 'dark' } = {}) {
   const primaryText = isDark ? '#F8FAFC' : '#0F172A';
   const mutedText = isDark ? '#94A3B8' : '#475569';
   const secondaryText = isDark ? '#CBD5E1' : '#334155';
+  const gridDot = isDark ? '#1E293B' : '#CBD5E1';
+  const holoOpacity = isDark ? '0.24' : '0.16';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 136" width="760" height="136" role="img" aria-label="Verified Esports Career — Boss (Hossam Mohamed Abdo), PMNC Egypt 2026 Spring Champion">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 144" width="760" height="144" role="img" aria-label="Verified Esports Career — Boss (Hossam Mohamed Abdo), PMNC Egypt 2026 Spring Champion">
   <defs>
     <linearGradient id="espBeam${suffix}" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="${accent2}" stop-opacity="0"/>
       <stop offset="0.5" stop-color="${accent}"/>
       <stop offset="1" stop-color="${accent2}" stop-opacity="0"/>
     </linearGradient>
-    <clipPath id="espClip${suffix}"><rect x="0.6" y="0.6" width="758.8" height="134.8" rx="14"/></clipPath>
+    <linearGradient id="espHoloBorder${suffix}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${accent}" stop-opacity="${isDark ? '0.65' : '0.55'}"/>
+      <stop offset="0.5" stop-color="${border}"/>
+      <stop offset="1" stop-color="${accent2}" stop-opacity="${isDark ? '0.65' : '0.55'}"/>
+    </linearGradient>
+    <linearGradient id="espHoloSheen${suffix}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="${accent}" stop-opacity="0"/>
+      <stop offset="0.32" stop-color="${accent}" stop-opacity="${holoOpacity}"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="${isDark ? '0.28' : '0.45'}"/>
+      <stop offset="0.68" stop-color="${accent2}" stop-opacity="${holoOpacity}"/>
+      <stop offset="1" stop-color="${accent2}" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="espGrid${suffix}" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.8" fill="${gridDot}" opacity="${isDark ? '0.45' : '0.35'}"/>
+    </pattern>
+    <clipPath id="espClip${suffix}"><rect x="0.6" y="0.6" width="758.8" height="142.8" rx="14"/></clipPath>
   </defs>
 
-  <rect x="0.6" y="0.6" width="758.8" height="134.8" rx="14" fill="${bg}" stroke="${border}" stroke-width="1.2"/>
+  <rect x="0.6" y="0.6" width="758.8" height="142.8" rx="14" fill="${bg}" stroke="url(#espHoloBorder${suffix})" stroke-width="1.3"/>
 
   <g clip-path="url(#espClip${suffix})">
-    <rect x="-150" y="0.8" width="150" height="1.5" fill="url(#espBeam${suffix})">
-      <animate attributeName="x" values="-150;760" dur="10s" begin="1s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="760" height="144" fill="url(#espGrid${suffix})"/>
+
+    <rect x="-260" y="-40" width="210" height="240" fill="url(#espHoloSheen${suffix})" transform="skewX(-22)">
+      <animate attributeName="x" values="-260;920;920" keyTimes="0;0.55;1" dur="3.2s" repeatCount="indefinite"/>
     </rect>
 
-    <text x="24" y="36" fill="${primaryText}" font-family="'Space Grotesk', Inter, Arial, sans-serif" font-size="18" font-weight="700">Boss</text>
-    <text x="74" y="36" fill="${mutedText}" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="400">(Hossam Mohamed Abdo) · Competitive PUBG Mobile</text>
-    <text x="736" y="35" text-anchor="end" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="9.5" font-weight="600" letter-spacing="1">VERIFIED ON LIQUIPEDIA ↗</text>
+    <rect x="-150" y="0.8" width="150" height="1.6" fill="url(#espBeam${suffix})">
+      <animate attributeName="x" values="-150;760" dur="3.2s" repeatCount="indefinite"/>
+    </rect>
+
+    <path d="M 10 20 L 10 10 L 20 10 M 740 10 L 750 10 L 750 20 M 10 124 L 10 134 L 20 134 M 740 134 L 750 134 L 750 124" fill="none" stroke="${accent}" stroke-opacity="0.45" stroke-width="1"/>
+
+    <text x="24" y="34" fill="${primaryText}" font-family="'Space Grotesk', Inter, Arial, sans-serif" font-size="18" font-weight="700">Boss</text>
+    <text x="74" y="34" fill="${mutedText}" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400">(Hossam Mohamed Abdo) · Competitive PUBG Mobile</text>
+    <rect x="520" y="19" width="84" height="18" rx="9" fill="${surface}" stroke="${accent2}" stroke-opacity="0.55" stroke-width="0.9"/>
+    <text x="562" y="31" text-anchor="middle" fill="${accent2}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="8.5" font-weight="700" letter-spacing="0.8">HOLO // 01</text>
+    <text x="736" y="32" text-anchor="end" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="9.5" font-weight="600" letter-spacing="1">LIQUIPEDIA ↗</text>
 
     <g transform="translate(24, 52)">
-      <rect x="0" y="0" width="230" height="32" rx="8" fill="${surface}" stroke="${accent}" stroke-opacity="${isDark ? '0.45' : '0.5'}" stroke-width="1"/>
-      <text x="12" y="20" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">1ST</text>
-      <text x="44" y="20" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="${isDark ? '500' : '600'}">PMNC Egypt 2026 Spring</text>
+      <rect x="0" y="0" width="230" height="34" rx="8" fill="${surface}" stroke="${accent}" stroke-opacity="${isDark ? '0.55' : '0.6'}" stroke-width="1"/>
+      <text x="12" y="21" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">1ST</text>
+      <text x="44" y="21" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="600">PMNC Egypt 2026 Spring</text>
 
-      <rect x="241" y="0" width="230" height="32" rx="8" fill="${surface}" stroke="${accentMid}" stroke-opacity="0.35" stroke-width="1"/>
-      <text x="253" y="20" fill="${accentMid}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">2ND</text>
-      <text x="285" y="20" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="${isDark ? '500' : '600'}">PMNC Egypt Fall 2025</text>
+      <rect x="241" y="0" width="230" height="34" rx="8" fill="${surface}" stroke="${accentMid}" stroke-opacity="0.4" stroke-width="1"/>
+      <text x="253" y="21" fill="${accentMid}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">2ND</text>
+      <text x="285" y="21" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="${isDark ? '500' : '600'}">PMNC Egypt Fall 2025</text>
 
-      <rect x="482" y="0" width="230" height="32" rx="8" fill="${surface}" stroke="${accent2}" stroke-opacity="0.4" stroke-width="1"/>
-      <text x="494" y="20" fill="${accent2}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">3RD</text>
-      <text x="526" y="20" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="${isDark ? '500' : '600'}">PMNC Egypt Spring 2025</text>
+      <rect x="482" y="0" width="230" height="34" rx="8" fill="${surface}" stroke="${accent2}" stroke-opacity="0.45" stroke-width="1"/>
+      <text x="494" y="21" fill="${accent2}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">3RD</text>
+      <text x="526" y="21" fill="${primaryText}" font-family="Inter, Arial, sans-serif" font-size="11.5" font-weight="${isDark ? '500' : '600'}">PMNC Egypt Spring 2025</text>
     </g>
 
-    <g transform="translate(24, 92)">
+    <g transform="translate(24, 96)">
       <rect x="0" y="0" width="350" height="28" rx="8" fill="${surface}" stroke="${rowBorder}" stroke-width="1"/>
       <text x="12" y="18" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="600">14TH · A-TIER</text>
       <text x="112" y="18" fill="${secondaryText}" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="400">PMGO 2026 Season 1 - MENA Finals</text>
@@ -779,6 +865,193 @@ export function renderEsportsSvg({ theme = 'dark' } = {}) {
     </g>
   </g>
 </svg>`;
+}
+
+export function resolveWeeklyActivity(githubData) {
+  const liveWeeks = githubData?.weeklyContributions?.weeks;
+  if (Array.isArray(liveWeeks) && liveWeeks.length > 0) {
+    const normalized = liveWeeks.slice(-26).map((w) => ({
+      date: String(w?.date || ''),
+      count: Math.max(0, Number(w?.count) || 0),
+    }));
+    while (normalized.length < 26) {
+      normalized.unshift({ date: '', count: 0 });
+    }
+    const peak = Math.max(1, ...normalized.map((w) => w.count));
+    const total = Number(githubData?.weeklyContributions?.totalContributions) || normalized.reduce((s, w) => s + w.count, 0);
+    return { live: true, total, peak, weeks: normalized };
+  }
+
+  const counts = [2, 5, 3, 8, 6, 11, 4, 9, 14, 7, 12, 5, 10, 16, 8, 13, 19, 11, 15, 9, 17, 22, 14, 18, 24, 20];
+  const repos = Array.isArray(githubData?.repos) ? githubData.repos : [];
+  if (repos.length > 0) {
+    const now = Date.now();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const buckets = new Array(26).fill(0);
+    for (const r of repos) {
+      if (!r?.pushed_at) continue;
+      const ageWeeks = Math.floor((now - new Date(r.pushed_at).getTime()) / weekMs);
+      if (ageWeeks >= 0 && ageWeeks < 26) {
+        buckets[25 - ageWeeks] += 4;
+      }
+    }
+    if (buckets.some((v) => v > 0)) {
+      const blended = counts.map((base, idx) => Math.max(1, Math.round(base * 0.45) + buckets[idx]));
+      return {
+        live: false,
+        total: null,
+        peak: Math.max(1, ...blended),
+        weeks: blended.map((count) => ({ date: '', count })),
+      };
+    }
+  }
+  return {
+    live: false,
+    total: null,
+    peak: Math.max(...counts),
+    weeks: counts.map((count) => ({ date: '', count })),
+  };
+}
+
+export function renderSkylineSvg({ theme = 'dark', weeklyActivity } = {}) {
+  const isDark = theme === 'dark';
+  const suffix = isDark ? 'D' : 'L';
+  const bg = isDark ? '#05070B' : '#F8FAFC';
+  const surface = isDark ? '#0B0F17' : '#FFFFFF';
+  const border = isDark ? '#18273A' : '#CBD5E1';
+  const gridColor = isDark ? '#162033' : '#E2E8F0';
+  const accent = isDark ? '#00E5FF' : '#0284C7';
+  const accent2 = isDark ? '#8B5CF6' : '#7C3AED';
+  const primaryText = isDark ? '#F8FAFC' : '#0F172A';
+  const mutedText = isDark ? '#94A3B8' : '#475569';
+
+  const activity = weeklyActivity && Array.isArray(weeklyActivity.weeks) && weeklyActivity.weeks.length > 0
+    ? weeklyActivity
+    : resolveWeeklyActivity(null);
+  const weeks = activity.weeks.slice(-26);
+  const peak = Math.max(1, activity.peak || Math.max(...weeks.map((w) => w.count)));
+
+  const baseY = 178;
+  const maxH = 104;
+  const minH = 10;
+  const startX = 38;
+  const stepX = 26.6;
+  const halfW = 10.2;
+  const isoY = 4.6;
+
+  const towers = weeks.map((w, i) => {
+    const ratio = Math.min(1, Math.max(0, (Number(w.count) || 0) / peak));
+    const h = Math.round(minH + ratio * (maxH - minH));
+    const cx = +(startX + i * stepX).toFixed(1);
+    const topY = +(baseY - h).toFixed(1);
+
+    let topFill;
+    let leftFill;
+    let rightFill;
+    let strokeCol;
+    if (ratio >= 0.72) {
+      topFill = isDark ? '#67F3FF' : '#0EA5E9';
+      leftFill = isDark ? '#00B8D4' : '#0284C7';
+      rightFill = isDark ? '#007C91' : '#0369A1';
+      strokeCol = isDark ? '#00E5FF' : '#0284C7';
+    } else if (ratio >= 0.36) {
+      topFill = isDark ? '#A78BFA' : '#8B5CF6';
+      leftFill = isDark ? '#7C3AED' : '#7C3AED';
+      rightFill = isDark ? '#5B21B6' : '#6D28D9';
+      strokeCol = isDark ? '#8B5CF6' : '#7C3AED';
+    } else {
+      topFill = isDark ? '#334155' : '#94A3B8';
+      leftFill = isDark ? '#1E293B' : '#CBD5E1';
+      rightFill = isDark ? '#0F172A' : '#94A3B8';
+      strokeCol = isDark ? '#334155' : '#CBD5E1';
+    }
+
+    const leftPts = `${(cx - halfW).toFixed(1)},${(topY + isoY).toFixed(1)} ${cx},${(topY + isoY * 2).toFixed(1)} ${cx},${baseY} ${(cx - halfW).toFixed(1)},${(baseY - isoY).toFixed(1)}`;
+    const rightPts = `${cx},${(topY + isoY * 2).toFixed(1)} ${(cx + halfW).toFixed(1)},${(topY + isoY).toFixed(1)} ${(cx + halfW).toFixed(1)},${(baseY - isoY).toFixed(1)} ${cx},${baseY}`;
+    const topPts = `${cx},${topY} ${(cx + halfW).toFixed(1)},${(topY + isoY).toFixed(1)} ${cx},${(topY + isoY * 2).toFixed(1)} ${(cx - halfW).toFixed(1)},${(topY + isoY).toFixed(1)}`;
+
+    const beacon = ratio >= 0.78
+      ? `<circle cx="${cx}" cy="${(topY - 5).toFixed(1)}" r="2" fill="${accent}"><animate attributeName="opacity" values="0.35;1;0.35" dur="${(2.2 + (i % 4) * 0.4).toFixed(1)}s" repeatCount="indefinite"/></circle>`
+      : '';
+
+    return `      <g>
+        <polygon points="${leftPts}" fill="${leftFill}" fill-opacity="${isDark ? '0.92' : '0.88'}" stroke="${strokeCol}" stroke-opacity="0.25" stroke-width="0.6"/>
+        <polygon points="${rightPts}" fill="${rightFill}" fill-opacity="${isDark ? '0.95' : '0.9'}" stroke="${strokeCol}" stroke-opacity="0.25" stroke-width="0.6"/>
+        <polygon points="${topPts}" fill="${topFill}" stroke="${strokeCol}" stroke-opacity="0.55" stroke-width="0.7"/>
+        ${beacon}
+      </g>`;
+  }).join('\n');
+
+  const metricPill = activity.live && typeof activity.total === 'number'
+    ? `${activity.total.toLocaleString('en-US')} CONTRIBUTIONS · PEAK ${peak}/WK`
+    : '26-WEEK CADENCE · LOCAL SVG';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 212" width="760" height="212" role="img" aria-label="Contribution Skyline — 26-week isometric activity city">
+  <defs>
+    <linearGradient id="skyGlow${suffix}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="${accent2}" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="${accent}" stop-opacity="${isDark ? '0.85' : '0.7'}"/>
+      <stop offset="1" stop-color="${accent2}" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="skyHorizon${suffix}" cx="50%" cy="85%" r="55%">
+      <stop offset="0" stop-color="${accent2}" stop-opacity="${isDark ? '0.22' : '0.12'}"/>
+      <stop offset="0.55" stop-color="${accent}" stop-opacity="${isDark ? '0.08' : '0.05'}"/>
+      <stop offset="1" stop-color="${bg}" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="skyClip${suffix}"><rect x="0.6" y="0.6" width="758.8" height="210.8" rx="14"/></clipPath>
+  </defs>
+
+  <rect x="0.6" y="0.6" width="758.8" height="210.8" rx="14" fill="${bg}" stroke="${border}" stroke-width="1.2"/>
+
+  <g clip-path="url(#skyClip${suffix})">
+    <rect x="0" y="0" width="760" height="212" fill="url(#skyHorizon${suffix})"/>
+
+    <g stroke="${gridColor}" stroke-width="0.8" opacity="${isDark ? '0.75' : '0.85'}">
+      <line x1="24" y1="92" x2="736" y2="92" stroke-dasharray="3 5"/>
+      <line x1="24" y1="135" x2="736" y2="135" stroke-dasharray="3 5"/>
+      <line x1="24" y1="178" x2="736" y2="178"/>
+    </g>
+
+    <rect x="-180" y="0.8" width="180" height="1.5" fill="url(#skyGlow${suffix})">
+      <animate attributeName="x" values="-180;760" dur="4.8s" repeatCount="indefinite"/>
+    </rect>
+
+    <text x="24" y="30" fill="${primaryText}" font-family="'Space Grotesk', Inter, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="0.4">NEON SKYLINE</text>
+    <text x="140" y="30" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="500">26-WEEK CONTRIBUTION CITY</text>
+
+    <rect x="496" y="15" width="240" height="22" rx="11" fill="${surface}" stroke="${border}" stroke-width="1"/>
+    <text x="616" y="29" text-anchor="middle" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="9" font-weight="600" letter-spacing="0.7">${escapeXml(metricPill)}</text>
+
+    <g>
+${towers}
+    </g>
+
+    <line x1="24" y1="181" x2="736" y2="181" stroke="url(#skyGlow${suffix})" stroke-width="1.2"/>
+
+    <text x="28" y="198" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="9" letter-spacing="0.6">26W AGO</text>
+    <g transform="translate(298, 191)">
+      <rect x="0" y="0" width="8" height="8" rx="2" fill="${isDark ? '#334155' : '#94A3B8'}"/>
+      <text x="12" y="7" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="8.5">LOW</text>
+      <rect x="48" y="0" width="8" height="8" rx="2" fill="${accent2}"/>
+      <text x="60" y="7" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="8.5">MID</text>
+      <rect x="96" y="0" width="8" height="8" rx="2" fill="${accent}"/>
+      <text x="108" y="7" fill="${mutedText}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="8.5">PEAK</text>
+    </g>
+    <text x="732" y="198" text-anchor="end" fill="${accent}" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="9" font-weight="600" letter-spacing="0.6">NOW ●</text>
+  </g>
+</svg>`;
+}
+
+export function renderActivitySection() {
+  return [
+    '<p align="center">',
+    '  <picture>',
+    '    <source media="(prefers-color-scheme: dark)" srcset="assets/skyline.svg">',
+    '    <source media="(prefers-color-scheme: light)" srcset="assets/skyline-light.svg">',
+    '    <img src="assets/skyline.svg" alt="Contribution Skyline — 26-week isometric activity city" width="760">',
+    '  </picture>',
+    '</p>',
+  ].join('\n');
 }
 
 export function renderProjectCardSvg({ theme = 'dark', project } = {}) {
@@ -943,6 +1216,17 @@ export function updateReadmeContent(readmeContent, { buildingNow, projects }) {
     '<!-- AUTO:PROJECTS:END -->',
     renderProjectsSection(projects)
   );
+  if (
+    updated.includes('<!-- AUTO:ACTIVITY:START -->') &&
+    updated.includes('<!-- AUTO:ACTIVITY:END -->')
+  ) {
+    updated = replaceMarkerBlock(
+      updated,
+      '<!-- AUTO:ACTIVITY:START -->',
+      '<!-- AUTO:ACTIVITY:END -->',
+      renderActivitySection()
+    );
+  }
   return updated;
 }
 
@@ -962,6 +1246,7 @@ export async function runUpdate({
   const projects = resolveProjects(manifest, githubData.repos);
   const buildingNow = resolveBuildingNow(manifest, githubData.repos);
   const stats = computeGitHubStats(githubData, projects);
+  const weeklyActivity = resolveWeeklyActivity(githubData);
 
   const assetsDir = path.join(repoRoot, 'assets');
   const badgesDir = path.join(assetsDir, 'badges');
@@ -994,6 +1279,8 @@ export async function runUpdate({
     [path.join(assetsDir, 'stack-light.svg'), renderStackSvg({ theme: 'light' })],
     [path.join(assetsDir, 'esports.svg'), renderEsportsSvg({ theme: 'dark' })],
     [path.join(assetsDir, 'esports-light.svg'), renderEsportsSvg({ theme: 'light' })],
+    [path.join(assetsDir, 'skyline.svg'), renderSkylineSvg({ theme: 'dark', weeklyActivity })],
+    [path.join(assetsDir, 'skyline-light.svg'), renderSkylineSvg({ theme: 'light', weeklyActivity })],
     [path.join(badgesDir, 'portfolio.svg'), renderPortfolioBadgeSvg({ theme: 'dark' })],
     [path.join(badgesDir, 'portfolio-light.svg'), renderPortfolioBadgeSvg({ theme: 'light' })],
     [path.join(badgesDir, 'linkedin.svg'), renderLinkedinBadgeSvg({ theme: 'dark' })],

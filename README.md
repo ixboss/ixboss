@@ -63,7 +63,7 @@
 
 > <sub>Full fan, thermal, and power control for ASUS TUF &amp; ROG laptops running macOS — custom fan curves, switchable power modes, and live temperature readings, all from a native menu bar app.</sub>
 >
-> <sub>`Swift` · `IOKit` · `macOS Kernel Extension (C++)` — [Case Study ↗](https://ixboss.vercel.app/?project=asus-control-macos) · [GitHub Repo ↗](https://github.com/ixboss/asus-control-macos) · **★ 5 Stars**</sub>
+> <sub>`Swift` · `IOKit` · `macOS Kernel Extension (C++)` — [Case Study ↗](https://ixboss.vercel.app/?project=asus-control-macos) · [GitHub Repo ↗](https://github.com/ixboss/asus-control-macos) · **Status:** Active</sub>
 
 <p align="center">
   <a href="https://ixboss.vercel.app/?project=bossmax">
@@ -98,14 +98,14 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/projects/quotavane.svg">
       <source media="(prefers-color-scheme: light)" srcset="assets/projects/quotavane-light.svg">
-      <img src="assets/projects/quotavane.svg" alt="05 quotavane — Zero-dependency, read-only, anti-ban multi-provider AI quota companion for CLIProxyAPI v8, OpenRouter, DeepSeek — OpenCode 2 /quota plugin, CLI, and OLED Mini-PWA." width="760">
+      <img src="assets/projects/quotavane.svg" alt="05 quotavane — Zero-Dependency Read-Only AI Quota Companion — CLI, OpenCode 2 Plugin &amp; OLED Mini-PWA" width="760">
     </picture>
   </a>
 </p>
 
-> <sub>Zero-dependency, read-only, anti-ban multi-provider AI quota companion for CLIProxyAPI v8, OpenRouter, DeepSeek — OpenCode 2 /quota plugin, CLI, and OLED Mini-PWA.</sub>
+> <sub>Zero-dependency read-only anti-ban multi-provider AI quota companion for CLIProxyAPI v8, OpenRouter, and DeepSeek — shipping as a CLI, an OpenCode 2 /quota plugin, and an OLED Mini-PWA.</sub>
 >
-> <sub>`TypeScript` — [Case Study ↗](https://ixboss.vercel.app/?project=quotavane) · [GitHub Repo ↗](https://github.com/ixboss/quotavane) · **Status:** Active</sub>
+> <sub>`Node.js` · `TypeScript` · `CLI` — [Case Study ↗](https://ixboss.vercel.app/?project=quotavane) · [GitHub Repo ↗](https://github.com/ixboss/quotavane) · **Status:** Active</sub>
 <!-- AUTO:PROJECTS:END -->
 
 <p align="center">
